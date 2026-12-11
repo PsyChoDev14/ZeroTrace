@@ -37,7 +37,7 @@ object XrayConfigGenerator {
 
         // 1. Log configuration
         val log = JsonObject().apply {
-            addProperty("loglevel", "debug")
+            addProperty("loglevel", "warning") // debug logged every connection: CPU, disk and privacy cost
         }
         root.add("log", log)
 

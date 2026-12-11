@@ -34,6 +34,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
@@ -70,6 +72,9 @@ import lk.novalink.zerotrace.ui.theme.ZtAccentSoft
 import lk.novalink.zerotrace.ui.theme.ZtBg
 import lk.novalink.zerotrace.ui.theme.ZtBorder
 import lk.novalink.zerotrace.ui.theme.ZtDanger
+import lk.novalink.zerotrace.ui.theme.ZtWarnSoft
+import lk.novalink.zerotrace.ui.theme.ZtWarn
+import lk.novalink.zerotrace.ui.theme.ZtDangerSoft
 import lk.novalink.zerotrace.ui.theme.ZtSuccess
 import lk.novalink.zerotrace.ui.theme.ZtSurface
 import lk.novalink.zerotrace.ui.theme.ZtSurface2
@@ -94,6 +99,9 @@ fun HomeScreen(
     onPingTest: (ProxyConfig) -> Unit,
     account: lk.novalink.zerotrace.data.model.UserProfile? = null,
     onOpenAccount: () -> Unit = {},
+    noInternetReason: String? = null,
+    planAlert: String? = null,
+    onDismissPlanAlert: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -309,6 +317,16 @@ fun HomeScreen(
             }
         }
 
+        if (vpnState is VpnState.Connected && noInternetReason != null) {
+            WarningBanner(
+                text = "Connected, but no internet is getting through. Your plan may have expired, or the server may be down.",
+                color = ZtDanger,
+                background = ZtDangerSoft
+            )
+        } else if (planAlert != null) {
+            WarningBanner(text = planAlert, color = ZtWarn, background = ZtWarnSoft, onClick = onOpenAccount, onDismiss = onDismissPlanAlert)
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         // Selected Server Card (Minimal, Clean Pill)
@@ -508,5 +526,34 @@ private fun formatDuration(seconds: Long): String {
         String.format("%02d:%02d:%02d", hrs, mins, secs)
     } else {
         String.format("%02d:%02d", mins, secs)
+    }
+}
+
+@Composable
+private fun WarningBanner(
+    text: String,
+    color: androidx.compose.ui.graphics.Color,
+    background: androidx.compose.ui.graphics.Color,
+    onClick: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp, start = 20.dp, end = 20.dp)
+            .fillMaxWidth()
+            .background(background, RoundedCornerShape(12.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Icon(Icons.Default.Warning, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = text, color = color, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+        if (onDismiss != null) {
+            Icon(
+                Icons.Default.Close, contentDescription = "Dismiss", tint = color,
+                modifier = Modifier.padding(start = 8.dp).size(16.dp).clickable(onClick = onDismiss)
+            )
+        }
     }
 }

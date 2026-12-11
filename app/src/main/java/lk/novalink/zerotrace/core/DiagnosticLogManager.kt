@@ -72,6 +72,14 @@ object DiagnosticLogManager {
 
         sb.appendLine("--- VPN STATUS & CONFIGURATION ---")
         sb.appendLine("Tunnel State: ${vpnState::class.simpleName}")
+        if (vpnState is VpnState.Error) sb.appendLine("Last Error: ${vpnState.message}")
+        sb.appendLine("Internet Check: ${VpnTunnelManager.lastCheckSummary}")
+        val cfg = (context.applicationContext as? lk.novalink.zerotrace.ZeroTraceApp)?.configRepository?.getSelectedConfig()
+        if (cfg != null) {
+            // Server details only; the UUID/password is deliberately left out of reports people share.
+            sb.appendLine("Server: ${cfg.protocol.name} ${cfg.server}:${cfg.port}")
+            sb.appendLine("Transport: ${cfg.network} / ${cfg.security}${if (cfg.sni.isNotEmpty()) " / SNI ${cfg.sni}" else ""}")
+        }
         sb.appendLine("Primary DNS: ${settingsRepo?.primaryDns?.value ?: "N/A"}")
         sb.appendLine("Bypass LAN: ${settingsRepo?.bypassLan?.value ?: "N/A"}")
         sb.appendLine("DPI Mode: ${settingsRepo?.dpiBypassMode?.value?.name ?: "N/A"}")

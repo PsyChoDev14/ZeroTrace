@@ -47,6 +47,8 @@ import lk.novalink.zerotrace.ui.theme.ZtAccent
 import lk.novalink.zerotrace.ui.theme.ZtBg
 import lk.novalink.zerotrace.ui.theme.ZtBorder
 import lk.novalink.zerotrace.ui.theme.ZtDanger
+import lk.novalink.zerotrace.ui.theme.ZtTrack
+import lk.novalink.zerotrace.ui.theme.ZtWarn
 import lk.novalink.zerotrace.ui.theme.ZtDangerSoft
 import lk.novalink.zerotrace.ui.theme.ZtSuccess
 import lk.novalink.zerotrace.ui.theme.ZtSurface
@@ -228,6 +230,17 @@ private fun SubscriptionCard(sub: SubscriptionInfo) {
                 sub.packageName.ifBlank { sub.serverLocation },
                 color = ZtTextFaint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+        }
+        lk.novalink.zerotrace.core.PlanAlerts.usagePercent(sub)?.let { pct ->
+            val barColor = when {
+                pct >= lk.novalink.zerotrace.core.PlanAlerts.DATA_WARN_PERCENT -> ZtDanger
+                pct >= 75 -> ZtWarn
+                else -> ZtAccent
+            }
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(ZtTrack)) {
+                Box(Modifier.fillMaxWidth(pct / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(barColor))
+            }
+            Text("$pct% used", color = ZtTextFaint, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ZtBorder))
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {

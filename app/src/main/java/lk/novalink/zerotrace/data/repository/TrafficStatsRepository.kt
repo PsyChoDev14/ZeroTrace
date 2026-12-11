@@ -68,9 +68,10 @@ class TrafficStatsRepository(context: Context) {
     }
 
     @Synchronized
-    fun addUptimeSecond() {
+    fun addUptimeSecond(seconds: Int = 1) {
+        if (seconds <= 0) return
         val todayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        val currentSec = prefs.getLong("time_$todayKey", 0L) + 1
+        val currentSec = prefs.getLong("time_$todayKey", 0L) + seconds
         prefs.edit()
             .putLong("time_$todayKey", currentSec)
             .apply()

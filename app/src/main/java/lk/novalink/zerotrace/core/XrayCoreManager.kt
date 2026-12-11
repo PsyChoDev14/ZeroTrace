@@ -44,7 +44,7 @@ object XrayCoreManager {
                     override fun protectFd(fd: Long): Boolean {
                         return try {
                             val ok = vpnService.protect(fd.toInt())
-                            Log.d(TAG, "Protected socket fd: $fd -> $ok")
+                            if (!ok) Log.w(TAG, "Could not protect socket fd: $fd")
                             ok
                         } catch (e: Exception) {
                             Log.e(TAG, "Error protecting socket fd: $fd", e)

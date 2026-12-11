@@ -86,6 +86,14 @@ class ConfigRepository(context: Context) {
         }
     }
 
+    /** Adds imported servers, skipping any whose link is already saved. Returns how many were added. */
+    fun importConfigs(imported: List<ProxyConfig>): Int {
+        val known = _configs.value.map { it.rawConfig }.toMutableSet()
+        val fresh = imported.filter { it.rawConfig.isNotBlank() && known.add(it.rawConfig) }
+        addConfigs(fresh)
+        return fresh.size
+    }
+
     fun deleteConfig(configId: String) {
         val current = _configs.value.toMutableList()
         current.removeAll { it.id == configId }

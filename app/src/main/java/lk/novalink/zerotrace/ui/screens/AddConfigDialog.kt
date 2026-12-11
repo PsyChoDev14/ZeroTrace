@@ -60,6 +60,7 @@ import lk.novalink.zerotrace.ui.theme.ZtBgElevated
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -74,7 +75,8 @@ import lk.novalink.zerotrace.ui.theme.ZtBorder
 @Composable
 fun AddConfigDialog(
     onDismiss: () -> Unit,
-    onSaveConfig: (ProxyConfig) -> Unit
+    onSaveConfig: (ProxyConfig) -> Unit,
+    onImportConfigs: (List<ProxyConfig>) -> Int = { 0 }
 ) {
     val context = LocalContext.current
     val composeClipboard = LocalClipboardManager.current
@@ -85,11 +87,19 @@ fun AddConfigDialog(
     var parsedConfig by remember { mutableStateOf<ProxyConfig?>(null) }
     var parseError by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
+    val isSubscription = lk.novalink.zerotrace.core.SubscriptionImport.isSubscriptionUrl(inputText)
+    var importing by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun updateInput(text: String) {
         val clean = text.trim()
         inputText = clean
-        if (clean.isNotBlank()) {
+        importError = null
+        if (lk.novalink.zerotrace.core.SubscriptionImport.isSubscriptionUrl(clean)) {
+            parsedConfig = null
+            parseError = false
+        } else if (clean.isNotBlank()) {
             val parsed = ConfigParser.parseSingle(clean)
             if (parsed != null) {
                 parsedConfig = parsed
@@ -353,6 +363,15 @@ fun AddConfigDialog(
                     }
                 }
 
+                if (isSubscription || importError != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = importError ?: "Subscription link: all its servers will be imported.",
+                        fontSize = 12.sp,
+                        color = if (importError != null) StatusRed else TextMuted
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Action Buttons
@@ -366,14 +385,25 @@ fun AddConfigDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            parsedConfig?.let {
+                            if (isSubscription) {
+                                importing = true
+                                importError = null
+                                scope.launch {
+                                    lk.novalink.zerotrace.core.SubscriptionImport.fetch(inputText)
+                                        .onSuccess { found ->
+                                            if (onImportConfigs(found) == 0) importError = "No new servers: everything at that link is already added"
+                                        }
+                                        .onFailure { importError = it.message }
+                                    importing = false
+                                }
+                            } else parsedConfig?.let {
                                 val finalConfig = it.copy(
                                     name = if (customName.isNotBlank()) customName else it.name
                                 )
                                 onSaveConfig(finalConfig)
                             }
                         },
-                        enabled = parsedConfig != null,
+                        enabled = (parsedConfig != null || isSubscription) && !importing,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ZtAccent,
                             contentColor = Color.White,
@@ -383,7 +413,7 @@ fun AddConfigDialog(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            text = "Save Config",
+                            text = when { importing -> "Importing…"; isSubscription -> "Import Servers"; else -> "Save Config" },
                             fontWeight = FontWeight.Bold
                         )
                     }

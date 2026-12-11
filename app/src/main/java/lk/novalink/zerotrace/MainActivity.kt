@@ -138,6 +138,9 @@ class MainActivity : FragmentActivity() {
 
                         val updateState by UpdateManager.updateState.collectAsState()
                         val authState by authRepo.state.collectAsState()
+                        val noInternetReason by VpnTunnelManager.noInternetReason.collectAsState()
+                        val planAlerts = remember(authState.subscriptions) { lk.novalink.zerotrace.core.PlanAlerts.alerts(authState.subscriptions) }
+                        var dismissedAlerts by remember { mutableStateOf(emptySet<String>()) }
 
                         var isAppUnlocked by remember { mutableStateOf(!settingsRepo.biometricLockEnabled.value) }
                         var biometricError by remember { mutableStateOf<String?>(null) }
@@ -272,7 +275,12 @@ class MainActivity : FragmentActivity() {
                                             onEditActiveConfig = { selectedConfig?.let { configToEdit = it } },
                                             onPingTest = { handlePing(it) },
                                             account = authState.profile,
-                                            onOpenAccount = { isViewingAccount = true }
+                                            onOpenAccount = { isViewingAccount = true },
+                                            noInternetReason = noInternetReason,
+                                            planAlert = planAlerts.firstOrNull { it.key !in dismissedAlerts }?.text,
+                                            onDismissPlanAlert = {
+                                                planAlerts.firstOrNull { it.key !in dismissedAlerts }?.let { dismissedAlerts = dismissedAlerts + it.key }
+                                            }
                                         )
 
                                         NavTab.CONFIGS -> ConfigsScreen(
@@ -366,6 +374,14 @@ class MainActivity : FragmentActivity() {
                         if (showAddDialog) {
                             AddConfigDialog(
                                 onDismiss = { showAddDialog = false },
+                                onImportConfigs = { found ->
+                                    val added = configRepo.importConfigs(found)
+                                    if (added > 0) {
+                                        showAddDialog = false
+                                        Toast.makeText(this@MainActivity, "Imported $added server(s)", Toast.LENGTH_SHORT).show()
+                                    }
+                                    added
+                                },
                                 onSaveConfig = { newConfig ->
                                     configRepo.addConfig(newConfig, setAsSelected = true)
                                     showAddDialog = false

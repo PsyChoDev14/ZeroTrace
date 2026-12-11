@@ -23,6 +23,22 @@ object VpnTunnelManager {
     private val _uploadSpeed = MutableStateFlow(0L) // bytes per second
     val uploadSpeed: StateFlow<Long> = _uploadSpeed.asStateFlow()
 
+    /** Result of the post-connect traffic check: null = fine or not checked yet, otherwise why it failed. */
+    private val _noInternetReason = MutableStateFlow<String?>(null)
+    val noInternetReason: StateFlow<String?> = _noInternetReason.asStateFlow()
+    @Volatile var lastCheckSummary: String = "not run"
+        private set
+
+    fun setConnectivityResult(failure: String?) {
+        _noInternetReason.value = failure
+        lastCheckSummary = failure?.let { "FAILED - $it" } ?: "OK"
+    }
+
+    fun resetConnectivity() {
+        _noInternetReason.value = null
+        lastCheckSummary = "not run"
+    }
+
     fun updateState(newState: VpnState) {
         _vpnState.value = newState
         try {

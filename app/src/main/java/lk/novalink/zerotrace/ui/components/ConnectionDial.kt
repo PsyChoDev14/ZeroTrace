@@ -86,48 +86,16 @@ fun ConnectionDial(
     val isBusy = isConnecting || isStopping
     val isError = state is VpnState.Error
 
-    // Ambient breathing aura transition
-    val infiniteTransition = rememberInfiniteTransition(label = "dialAnimations")
-    val haloScale by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = if (isConnected) 1.06f else if (isBusy) 1.04f else 0.98f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isBusy) 900 else 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "haloScale"
+    // Motion only while connecting/stopping. An infinite transition makes Compose redraw every frame for
+    // as long as it exists, and the dial sits on screen idle or connected for long stretches.
+    val motion = if (isBusy) busyDialMotion() else DialMotion(
+        haloScale = if (isConnected) 1.02f else 0.97f,
+        haloAlpha = if (isConnected) 0.28f else 0.08f
     )
-    val haloAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.15f,
-        targetValue = if (isConnected) 0.38f else if (isBusy) 0.32f else 0.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isBusy) 900 else 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "haloAlpha"
-    )
-
-    // Ultra-smooth rotating laser comet angle (continuous 360 deg)
-    val spinnerAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spinnerAngle"
-    )
-
-    // Ambient gentle orbital slow rotation for connected state (subtle 8s continuous loop)
-    val ambientSlowAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ambientSlowAngle"
-    )
+    val haloScale = motion.haloScale
+    val haloAlpha = motion.haloAlpha
+    val spinnerAngle = motion.spinnerAngle
+    val ambientSlowAngle = 0f
 
     // Outer progress transition
     val strokeProgress by animateFloatAsState(
@@ -401,4 +369,27 @@ fun ConnectionDial(
             }
         }
     }
+}
+
+private data class DialMotion(val haloScale: Float, val haloAlpha: Float, val spinnerAngle: Float = 0f)
+
+@Composable
+private fun busyDialMotion(): DialMotion {
+    val transition = rememberInfiniteTransition(label = "dialBusy")
+    val scale by transition.animateFloat(
+        initialValue = 0.96f, targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "haloScale"
+    )
+    val alpha by transition.animateFloat(
+        initialValue = 0.15f, targetValue = 0.32f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "haloAlpha"
+    )
+    val angle by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart),
+        label = "spinnerAngle"
+    )
+    return DialMotion(scale, alpha, angle)
 }

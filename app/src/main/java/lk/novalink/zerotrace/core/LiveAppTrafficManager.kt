@@ -139,7 +139,9 @@ object LiveAppTrafficManager {
                     Log.e(TAG, "Error polling live app traffic", e)
                 }
 
-                delay(1000)
+                // ponytail: 30s sampling; only the 45s analytics heartbeat reads this. Scanning every
+                // installed app each second was a large always-on battery cost. Drop to 1s if a live UI uses it.
+                delay(30_000)
             }
         }
     }

@@ -19,6 +19,7 @@ import hev.sockstun.TProxyService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -199,6 +200,7 @@ class ZeroTraceVpnService : VpnService() {
                     )
                     startForeground(NOTIFICATION_ID, buildNotification("Connected to ${config.name} • NovaLink LK"))
                     startTrafficMonitor()
+                    startConnectivityCheck()
                     registerNetworkCallback()
                     lk.novalink.zerotrace.core.LiveAppTrafficManager.resetSession()
                     lk.novalink.zerotrace.core.LiveAppTrafficManager.startMonitoring(this)
@@ -218,6 +220,30 @@ class ZeroTraceVpnService : VpnService() {
         }
     }
 
+    private var connectivityJob: Job? = null
+
+    private fun startConnectivityCheck() {
+        connectivityJob?.cancel()
+        VpnTunnelManager.resetConnectivity()
+        connectivityJob = serviceScope.launch {
+            // Each attempt is capped: over a dead tunnel DNS lookups hang far past the socket timeouts
+            // (the warning took ~85s to appear). The abandoned probe just finishes in the background.
+            suspend fun attempt(): String? {
+                val probe = async(Dispatchers.IO) { lk.novalink.zerotrace.core.ConnectivityCheck.probe(5000) }
+                return withTimeoutOrNull(10_000) { listOf(probe.await()) }?.first() ?: "No response within 10s"
+            }
+            delay(1500) // let tun2socks and Xray finish starting
+            var failure = attempt()
+            if (failure != null && isActive) {
+                delay(3000) // one retry: the first request can race the tunnel coming up
+                failure = attempt()
+            }
+            if (!isActive) return@launch
+            if (failure != null) Log.w("ZeroTraceVpnService", "Connectivity check failed: $failure")
+            VpnTunnelManager.setConnectivityResult(failure)
+        }
+    }
+
     private fun startTrafficMonitor() {
         monitorJob?.cancel()
         val app = application as? ZeroTraceApp
@@ -229,7 +255,18 @@ class ZeroTraceVpnService : VpnService() {
             var latestDownSpeed = 0L
             var latestUpSpeed = 0L
             var heartbeatTick = 0
+            // Usage is totalled in memory and saved every 30s: writing SharedPreferences twice a second
+            // kept the disk busy for as long as the VPN was on.
+            var pendingDown = 0L
+            var pendingUp = 0L
+            var pendingSeconds = 0
+            fun flushStats() {
+                if (pendingDown > 0 || pendingUp > 0) statsRepo?.addTraffic(pendingDown, pendingUp)
+                statsRepo?.addUptimeSecond(pendingSeconds)
+                pendingDown = 0L; pendingUp = 0L; pendingSeconds = 0
+            }
 
+            try {
             while (isActive) {
                 delay(1000)
                 try {
@@ -245,13 +282,15 @@ class ZeroTraceVpnService : VpnService() {
                         lastTx = currentTx
 
                         VpnTunnelManager.updateSpeed(latestDownSpeed, latestUpSpeed)
-                        statsRepo?.addTraffic(latestDownSpeed, latestUpSpeed)
-                        statsRepo?.addUptimeSecond()
+                        pendingDown += latestDownSpeed
+                        pendingUp += latestUpSpeed
+                        pendingSeconds++
+                        if (pendingSeconds >= 30) flushStats()
                     }
 
-                    // Send periodic telemetry heartbeat every 45s with active tunneled apps and config details for owner analytics
+                    // Telemetry heartbeat every 5 min (was 45s): each one wakes the radio, a real battery cost.
                     heartbeatTick++
-                    if (heartbeatTick >= 45) {
+                    if (heartbeatTick >= 300) {
                         heartbeatTick = 0
                         val activeAppNames = lk.novalink.zerotrace.core.LiveAppTrafficManager.liveApps.value
                             .filter { it.isTunneled && (it.isActiveNow || it.totalSessionBytes > 0) }
@@ -275,6 +314,9 @@ class ZeroTraceVpnService : VpnService() {
                 } catch (e: Throwable) {
                     // Fallback
                 }
+            }
+            } finally {
+                flushStats()
             }
         }
     }
@@ -310,6 +352,9 @@ class ZeroTraceVpnService : VpnService() {
         unregisterNetworkCallback()
         monitorJob?.cancel()
         monitorJob = null
+        connectivityJob?.cancel()
+        connectivityJob = null
+        VpnTunnelManager.resetConnectivity()
         lk.novalink.zerotrace.core.LiveAppTrafficManager.stopMonitoring()
 
         // 1. Close TUN interface FIRST so any blocking native read on tunFd immediately unblocks
