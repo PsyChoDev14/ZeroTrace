@@ -7,6 +7,7 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import lk.novalink.zerotrace.core.SubscriptionImport
 import lk.novalink.zerotrace.data.model.ProxyConfig
 import lk.novalink.zerotrace.parser.ConfigParser
 import lk.novalink.zerotrace.data.model.ProxyProtocol
@@ -92,6 +93,21 @@ class ConfigRepository(context: Context) {
         val fresh = imported.filter { it.rawConfig.isNotBlank() && known.add(it.rawConfig) }
         addConfigs(fresh)
         return fresh.size
+    }
+
+    /** Imports whatever was pasted: one link, several links, a JSON config or a subscription link. */
+    suspend fun importText(text: String): Result<String> = runCatching {
+        val found = when {
+            SubscriptionImport.isSubscriptionUrl(text) -> SubscriptionImport.fetch(text).getOrThrow()
+            text.trim().startsWith("{") -> listOfNotNull(ConfigParser.parseSingle(text))
+            else -> ConfigParser.parseMultiple(text)
+        }
+        if (found.isEmpty()) error("That is not a server link ZeroTrace understands")
+        when (val added = importConfigs(found)) {
+            0 -> error("Already added")
+            1 -> "Added ${found.last().name}"
+            else -> "Added $added servers"
+        }
     }
 
     fun deleteConfig(configId: String) {

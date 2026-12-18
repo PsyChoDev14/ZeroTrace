@@ -1,5 +1,13 @@
 package lk.novalink.zerotrace.ui.screens
 
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Lightbulb
+import lk.novalink.zerotrace.core.DeviceKind
+import lk.novalink.zerotrace.core.RatePrompt
+import lk.novalink.zerotrace.ui.components.FeedbackDialog
+import lk.novalink.zerotrace.ui.components.FeedbackKind
+import lk.novalink.zerotrace.ui.components.rememberLinkOpener
+import lk.novalink.zerotrace.ui.theme.ZtWarn
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -190,13 +198,16 @@ fun SettingsScreen(
 
     val showStealthCard = matches("stealth", "dpi", "bypass", "fragment", "tls", "packet", "utls", "browser", "fingerprint", "mux", "multiplexing", "cool", "sni", "engine", "firewall", "deep stealth", "speed")
 
-    val showTileGuideCard = matches("tile", "quick settings", "notification", "panel", "status bar")
-    val showWidgetCard = matches("widget", "home screen", "desktop", "quick connect", "shortcut", "play")
+    val isTv = remember { DeviceKind.isTv(context) }
+    val showTileGuideCard = !isTv && matches("tile", "quick settings", "notification", "panel", "status bar")
+    val showWidgetCard = !isTv && matches("widget", "home screen", "desktop", "quick connect", "shortcut", "play")
     val showUpdatesCard = matches("update", "version", "download", "release", "check")
     val showTelegramCard = matches("telegram", "community", "support", "chat", "help")
     val showWhatsappCard = matches("whatsapp", "support", "chat", "novalink")
     val showDiagnosticsCard = matches("diagnostic", "log", "developer", "report", "debug", "error")
-    val showSupportSection = showTileGuideCard || showWidgetCard || showUpdatesCard || showTelegramCard || showWhatsappCard || showDiagnosticsCard
+    val showRateCard = matches("rate", "rating", "review", "star", "feedback")
+    val showFeatureCard = matches("feature", "request", "idea", "suggest", "feedback")
+    val showSupportSection = showRateCard || showFeatureCard || showTileGuideCard || showWidgetCard || showUpdatesCard || showTelegramCard || showWhatsappCard || showDiagnosticsCard
 
     val showAboutCard = matches("about", "version", "zerotrace", "nexaura", "nadun", "developer", "website")
     val showDangerZone = matches("danger", "reset", "clear", "logs", "cache", "factory", "defaults", "erase")
@@ -217,13 +228,18 @@ fun SettingsScreen(
         )
     }
 
-    fun openUrl(url: String) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+    val openUrl = rememberLinkOpener()
+    var feedbackKind by remember { mutableStateOf<FeedbackKind?>(null) }
+    feedbackKind?.let { kind ->
+        FeedbackDialog(
+            kind = kind,
+            onSend = { url ->
+                if (kind == FeedbackKind.RATING) RatePrompt.finish(context)
+                feedbackKind = null
+                openUrl(url)
+            },
+            onDismiss = { feedbackKind = null }
+        )
     }
 
     Column(
@@ -1204,6 +1220,18 @@ fun SettingsScreen(
                     }
                 }
 
+                if (showRateCard) {
+                    FeedbackCard(Icons.Default.Star, ZtWarn, "Rate ZeroTrace", "Tell us how it is working for you") {
+                        feedbackKind = FeedbackKind.RATING
+                    }
+                }
+
+                if (showFeatureCard) {
+                    FeedbackCard(Icons.Default.Lightbulb, ZtAccent, "Request a Feature", "Send your idea to the ZeroTrace team") {
+                        feedbackKind = FeedbackKind.FEATURE
+                    }
+                }
+
                 // Diagnostic Logs & Developer Support
                 if (showDiagnosticsCard) {
                     SettingsCard(modifier = Modifier.clickable { showDiagnosticsDialog = true }) {
@@ -1579,6 +1607,21 @@ private fun EmptySearchResult(
                 fontSize = 12.sp,
                 color = ZtAccent
             )
+        }
+    }
+}
+
+@Composable
+private fun FeedbackCard(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, title: String, subtitle: String, onClick: () -> Unit) {
+    SettingsCard(modifier = Modifier.clickable(onClick = onClick)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = ZtText)
+                Text(subtitle, fontSize = 11.5.sp, color = ZtTextMuted)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = ZtTextFaint, modifier = Modifier.size(18.dp))
         }
     }
 }

@@ -111,10 +111,10 @@ class InstalledAppsRepository(private val context: Context) {
         }
 
         val launchIntentSet = try {
-            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-            }
-            pm.queryIntentActivities(mainIntent, 0).mapNotNull { it.activityInfo?.packageName }.toSet()
+            // TV apps may only have a leanback entry.
+            listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER).flatMap { category ->
+                pm.queryIntentActivities(Intent(Intent.ACTION_MAIN, null).addCategory(category), 0)
+            }.mapNotNull { it.activityInfo?.packageName }.toSet()
         } catch (e: Exception) {
             emptySet()
         }

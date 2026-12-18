@@ -87,6 +87,7 @@ fun AddConfigDialog(
     var parsedConfig by remember { mutableStateOf<ProxyConfig?>(null) }
     var parseError by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
+    val hasCamera = remember { lk.novalink.zerotrace.core.DeviceKind.hasCamera(context) }
     val isSubscription = lk.novalink.zerotrace.core.SubscriptionImport.isSubscriptionUrl(inputText)
     var importing by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
@@ -216,28 +217,30 @@ fun AddConfigDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Scan QR Button
-                    TextButton(
-                        onClick = { showQrScanner = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = ZtAccent),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ZtAccentSoft)
-                            .border(1.dp, ZtAccent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = "Scan QR",
-                            tint = ZtAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Scan QR",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp
-                        )
+                    if (hasCamera) {
+                        TextButton(
+                            onClick = { showQrScanner = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = ZtAccent),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(ZtAccentSoft)
+                                .border(1.dp, ZtAccent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCodeScanner,
+                                contentDescription = "Scan QR",
+                                tint = ZtAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Scan QR",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.5.sp
+                            )
+                        }
                     }
 
                     // Paste Button

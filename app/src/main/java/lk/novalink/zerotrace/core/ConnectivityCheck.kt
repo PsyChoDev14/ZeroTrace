@@ -1,5 +1,9 @@
 package lk.novalink.zerotrace.core
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -15,6 +19,17 @@ object ConnectivityCheck {
         "https://www.gstatic.com/generate_204",
         "https://cp.cloudflare.com/generate_204",
     )
+
+    /**
+     * Same result as [probe], capped at [seconds]: over a dead tunnel DNS lookups hang far past the socket
+     * timeouts. The abandoned probe just finishes in the background.
+     */
+    suspend fun CoroutineScope.probeWithin(seconds: Int, probe: () -> String? = { probe(5000) }): String? {
+        val running = async(Dispatchers.IO) { probe() }
+        // Null means success here, so it must not be confused with withTimeoutOrNull's own null.
+        val finished = withTimeoutOrNull(seconds * 1000L) { running.join(); true } ?: false
+        return if (finished) running.await() else "No response within ${seconds}s"
+    }
 
     /** Null when traffic flows, otherwise a short reason for the UI and the diagnostic report. */
     fun probe(timeoutMs: Int = 6000): String? {

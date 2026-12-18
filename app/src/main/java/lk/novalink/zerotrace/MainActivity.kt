@@ -1,5 +1,16 @@
 package lk.novalink.zerotrace
 
+import lk.novalink.zerotrace.data.repository.SettingsRepository
+import kotlinx.coroutines.runBlocking
+import lk.novalink.zerotrace.core.DeviceKind
+import lk.novalink.zerotrace.core.RatePrompt
+import lk.novalink.zerotrace.ui.components.FeedbackDialog
+import lk.novalink.zerotrace.ui.components.FeedbackKind
+import lk.novalink.zerotrace.ui.components.PhoneLinkDialog
+import lk.novalink.zerotrace.ui.components.TvFocusProvider
+import lk.novalink.zerotrace.ui.tv.TvHome
+import lk.novalink.zerotrace.ui.tv.TvSettings
+import lk.novalink.zerotrace.ui.components.rememberLinkOpener
 import android.app.Activity
 import android.content.Context
 import android.net.VpnService
@@ -99,15 +110,18 @@ class MainActivity : FragmentActivity() {
         val settingsRepo = app.settingsRepository
         val authRepo = app.authRepository
 
+        val isTv = DeviceKind.isTv(this)
+
         setContent {
-            ZeroTraceTheme {
+            ZeroTraceTheme { TvFocusProvider(isTv) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = ZtBg
                 ) {
                     val onboardingPrefs = remember { getSharedPreferences("zerotrace_onboarding", Context.MODE_PRIVATE) }
                     var hasCompletedOnboarding by remember {
-                        mutableStateOf(onboardingPrefs.getBoolean("onboarding_completed", false))
+                        // The intro is a portrait, swipeable phone tour, so TVs skip it.
+                        mutableStateOf(isTv || onboardingPrefs.getBoolean("onboarding_completed", false))
                     }
 
                     if (!hasCompletedOnboarding) {
@@ -148,6 +162,23 @@ class MainActivity : FragmentActivity() {
                         var isViewingSplitTunneling by remember { mutableStateOf(false) }
                         var isViewingAccount by remember { mutableStateOf(false) }
                         var showAddDialog by remember { mutableStateOf(false) }
+                        var showPhoneLink by remember { mutableStateOf(false) }
+                        val openAddServer = { if (isTv) showPhoneLink = true else showAddDialog = true }
+                        val ratePromptVisible by RatePrompt.visible.collectAsState()
+                        val openLink = rememberLinkOpener()
+                        var showTvSettings by remember { mutableStateOf(false) }
+                        var tvFeedback by remember { mutableStateOf<FeedbackKind?>(null) }
+                        tvFeedback?.let { kind ->
+                            FeedbackDialog(
+                                kind = kind,
+                                onSend = { url ->
+                                    if (kind == FeedbackKind.RATING) RatePrompt.finish(this@MainActivity)
+                                    tvFeedback = null
+                                    openLink(url)
+                                },
+                                onDismiss = { tvFeedback = null }
+                            )
+                        }
                         var configToEdit by remember { mutableStateOf<ProxyConfig?>(null) }
 
                         val coroutineScope = rememberCoroutineScope()
@@ -223,7 +254,8 @@ class MainActivity : FragmentActivity() {
                         } else if (authState.checkingSession) {
                             // Reading the secure store; keep the background so the gate doesn't flash the main UI.
                             Box(modifier = Modifier.fillMaxSize())
-                        } else if (authState.showLoginGate) {
+                        } else if (authState.showLoginGate && !isTv) {
+                            // TVs skip sign-in: it returns through a browser link on the same device, which a TV lacks.
                             LoginScreen(
                                 loading = authState.loading,
                                 error = authState.error,
@@ -254,6 +286,46 @@ class MainActivity : FragmentActivity() {
                                 onDeselectAll = { settingsRepo.deselectAll() },
                                 onBackClick = { isViewingSplitTunneling = false }
                             )
+                        } else if (isTv && showTvSettings) {
+                            TvSettings(
+                                dns = primaryDns, onDns = { settingsRepo.setPrimaryDns(it) },
+                                dpi = dpiBypassMode, onDpi = { settingsRepo.setDpiBypassMode(it) },
+                                bypassLan = bypassLan, onBypassLan = { settingsRepo.setBypassLan(it) },
+                                splitMode = splitTunnelMode, onSplitMode = { settingsRepo.setSplitTunnelMode(it) },
+                                splitApps = splitTunnelApps, onToggleApp = { settingsRepo.toggleApp(it) },
+                                servers = configs, onAddServer = { openAddServer() }, onRemove = { configRepo.deleteConfig(it.id) },
+                                isConnected = vpnState is VpnState.Connected,
+                                onUpdates = {
+                                    coroutineScope.launch {
+                                        Toast.makeText(this@MainActivity, "Checking for updates...", Toast.LENGTH_SHORT).show()
+                                        UpdateManager.checkForUpdates(this@MainActivity, isManualCheck = true)
+                                    }
+                                },
+                                onSupport = { openLink(SettingsRepository.WHATSAPP_SUPPORT_URL) },
+                                onRate = { tvFeedback = FeedbackKind.RATING },
+                                onFeature = { tvFeedback = FeedbackKind.FEATURE },
+                                onBack = { showTvSettings = false }
+                            )
+                        } else if (isTv) {
+                            LaunchedEffect(Unit) { if (vpnState is VpnState.Disconnected) handlePingAll() }
+                            TvHome(
+                                vpnState = vpnState,
+                                noInternet = noInternetReason != null,
+                                downloadSpeed = downloadSpeed,
+                                uploadSpeed = uploadSpeed,
+                                servers = configs,
+                                selectedId = selectedConfigId,
+                                onToggle = { toggleVpn(selectedConfig) { openAddServer() } },
+                                onPickServer = { server ->
+                                    val alreadyOn = vpnState is VpnState.Connected && server.id == selectedConfigId
+                                    if (!alreadyOn && vpnState !is VpnState.Stopping) {
+                                        configRepo.setSelectedConfig(server.id)
+                                        prepareAndStartVpn()
+                                    }
+                                },
+                                onAddServer = { openAddServer() },
+                                onSettings = { showTvSettings = true }
+                            )
                         } else {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 // Main Screen Content based on Active Bottom Tab
@@ -268,10 +340,10 @@ class MainActivity : FragmentActivity() {
                                             selectedConfig = selectedConfig,
                                             downloadSpeed = downloadSpeed,
                                             uploadSpeed = uploadSpeed,
-                                            onConnectToggle = { toggleVpn(selectedConfig) { showAddDialog = true } },
+                                            onConnectToggle = { toggleVpn(selectedConfig) { openAddServer() } },
                                             onNavigateToConfigs = { currentTab = NavTab.CONFIGS },
                                             onNavigateToSettings = { currentTab = NavTab.SETTINGS },
-                                            onAddConfigClick = { showAddDialog = true },
+                                            onAddConfigClick = { openAddServer() },
                                             onEditActiveConfig = { selectedConfig?.let { configToEdit = it } },
                                             onPingTest = { handlePing(it) },
                                             account = authState.profile,
@@ -303,7 +375,7 @@ class MainActivity : FragmentActivity() {
                                             },
                                             onPingTest = { handlePing(it) },
                                             onPingAll = { handlePingAll() },
-                                            onAddConfigClick = { showAddDialog = true },
+                                            onAddConfigClick = { openAddServer() },
                                             onBackClick = null
                                         )
 
@@ -363,11 +435,39 @@ class MainActivity : FragmentActivity() {
                                 BottomNav(
                                     activeTab = currentTab,
                                     onTabSelected = { currentTab = it },
-                                    onAddConfigClick = { showAddDialog = true },
+                                    onAddConfigClick = { openAddServer() },
                                     serverCount = configs.size,
                                     modifier = Modifier.align(Alignment.BottomCenter)
                                 )
                             }
+                        }
+
+                        if (showPhoneLink) {
+                            PhoneLinkDialog(
+                                onText = { text ->
+                                    val added = runBlocking { configRepo.importText(text) }
+                                    if (added.isSuccess) runOnUiThread {
+                                        showPhoneLink = false
+                                        Toast.makeText(this@MainActivity, added.getOrThrow(), Toast.LENGTH_LONG).show()
+                                    }
+                                    added.getOrElse { it.message ?: "That did not work" }
+                                },
+                                onTypeInstead = { showPhoneLink = false; showAddDialog = true },
+                                onDismiss = { showPhoneLink = false }
+                            )
+                        }
+
+                        // Only over a working connection on the main screen, never on top of another dialog.
+                        if (ratePromptVisible && vpnState is VpnState.Connected && isAppUnlocked &&
+                            !showAddDialog && !showPhoneLink && configToEdit == null && updateState is UpdateState.Idle
+                        ) {
+                            LaunchedEffect(Unit) { RatePrompt.markShown(this@MainActivity) }
+                            FeedbackDialog(
+                                kind = FeedbackKind.RATING,
+                                onSend = { url -> RatePrompt.finish(this@MainActivity); openLink(url) },
+                                onDismiss = { RatePrompt.close() },
+                                onNever = { RatePrompt.finish(this@MainActivity) }
+                            )
                         }
 
                         // Add Config Dialog
@@ -435,7 +535,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
-            }
+            } }
         }
     }
 
@@ -459,7 +559,12 @@ class MainActivity : FragmentActivity() {
     private fun prepareAndStartVpn() {
         val prepareIntent = VpnService.prepare(this)
         if (prepareIntent != null) {
-            vpnPermissionLauncher.launch(prepareIntent)
+            try {
+                vpnPermissionLauncher.launch(prepareIntent)
+            } catch (e: android.content.ActivityNotFoundException) {
+                // Some TV boxes ship without Android's VPN permission screen; nothing can connect there.
+                Toast.makeText(this, "This device does not support VPN apps", Toast.LENGTH_LONG).show()
+            }
         } else {
             startVpnInternal()
         }

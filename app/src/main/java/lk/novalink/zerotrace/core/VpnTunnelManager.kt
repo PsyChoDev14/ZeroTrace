@@ -32,6 +32,7 @@ object VpnTunnelManager {
     fun setConnectivityResult(failure: String?) {
         _noInternetReason.value = failure
         lastCheckSummary = failure?.let { "FAILED - $it" } ?: "OK"
+        if (failure == null) RatePrompt.recordGoodConnection(ZeroTraceApp.instance)
     }
 
     fun resetConnectivity() {

@@ -19,7 +19,6 @@ import hev.sockstun.TProxyService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -226,12 +225,7 @@ class ZeroTraceVpnService : VpnService() {
         connectivityJob?.cancel()
         VpnTunnelManager.resetConnectivity()
         connectivityJob = serviceScope.launch {
-            // Each attempt is capped: over a dead tunnel DNS lookups hang far past the socket timeouts
-            // (the warning took ~85s to appear). The abandoned probe just finishes in the background.
-            suspend fun attempt(): String? {
-                val probe = async(Dispatchers.IO) { lk.novalink.zerotrace.core.ConnectivityCheck.probe(5000) }
-                return withTimeoutOrNull(10_000) { listOf(probe.await()) }?.first() ?: "No response within 10s"
-            }
+            suspend fun attempt() = with(lk.novalink.zerotrace.core.ConnectivityCheck) { probeWithin(10) }
             delay(1500) // let tun2socks and Xray finish starting
             var failure = attempt()
             if (failure != null && isActive) {
