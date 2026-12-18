@@ -1,13 +1,13 @@
 {
-  "versionCode": 27,
-  "versionName": "1.5.0",
-  "downloadUrl": "https://github.com/PsyChoDev14/ZeroTrace/releases/download/v1.5.0/ZeroTrace-v1.5.0-arm64.apk",
+  "versionCode": 28,
+  "versionName": "1.6.0",
+  "downloadUrl": "https://github.com/PsyChoDev14/ZeroTrace/releases/download/v1.6.0/ZeroTrace-v1.6.0-arm64.apk",
   "downloadUrls": {
-    "arm64-v8a": "https://github.com/PsyChoDev14/ZeroTrace/releases/download/v1.5.0/ZeroTrace-v1.5.0-arm64.apk",
-    "armeabi-v7a": "https://github.com/PsyChoDev14/ZeroTrace/releases/download/v1.5.0/ZeroTrace-v1.5.0-armeabi-v7a.apk"
+    "arm64-v8a": "https://github.com/PsyChoDev14/ZeroTrace/releases/download/v1.6.0/ZeroTrace-v1.6.0-arm64.apk",
+    "armeabi-v7a": "https://github.com/PsyChoDev14/ZeroTrace/releases/download/v1.6.0/ZeroTrace-v1.6.0-armeabi-v7a.apk"
   },
-  "changelog": "\u2022 New: Shows a warning when you are connected but no internet is getting through (expired plan or server down)\n\u2022 New: Paste any provider's subscription link to add all its servers at once\n\u2022 New: Data usage bar for each plan, plus a warning when a plan is about to expire or nearly out of data\n\u2022 Much lower battery and data use while connected\n\u2022 Diagnostic reports now include the server and connection check details",
+  "changelog": "\u2022 Fixed: the 'Connected, but no internet' warning no longer shows when your VPN is working\n\u2022 New: ZeroTrace for Android TV, made for your TV remote. Add servers by scanning a code with your phone\n\u2022 New: Request a Feature in Settings. Send us your idea on WhatsApp\n\u2022 New: Rate ZeroTrace in Settings. The app may also ask for a rating after you've used it for a while",
   "forceUpdate": false,
-  "releaseDate": "2026-12-12",
+  "releaseDate": "2026-12-18",
   "minSupportedVersion": 1
 }
